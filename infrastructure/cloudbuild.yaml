@@ -1,0 +1,19 @@
+steps:
+  - name: "gcr.io/cloud-builders/docker"
+    args: ["build", "-t", "gcr.io/$PROJECT_ID/leadcall-backend:latest", "./backend"]
+
+  - name: "gcr.io/cloud-builders/docker"
+    args: ["push", "gcr.io/$PROJECT_ID/leadcall-backend:latest"]
+
+  - name: "gcr.io/google.com/cloudsdktool/cloud-sdk"
+    entrypoint: gcloud
+    args:
+      - "run"
+      - "deploy"
+      - "leadcall-backend"
+      - "--image=gcr.io/$PROJECT_ID/leadcall-backend:latest"
+      - "--region=us-central1"
+      - "--allow-unauthenticated"
+      - "--port=8080"
+      - "--set-env-vars=GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_REGION=us-central1,CLOUD_TASKS_QUEUE=leadcall-queue,CLOUD_TASKS_LOCATION=us-central1"
+      - "--set-secrets=GEMINI_API_KEY=gemini-api-key:latest"

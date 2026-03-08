@@ -1,0 +1,84 @@
+graph TB
+    subgraph CLIENT["🖥️ CLIENT LAYER"]
+        LF["📋 Lead Capture Form\n(Embeddable Widget)"]
+        DB["📊 React Dashboard\n(Leads, Transcripts, Scores)"]
+        CU["🎙️ Live Call UI\n(WebRTC Audio)"]
+    end
+
+    subgraph GCR["☁️ GOOGLE CLOUD RUN — Backend (FastAPI)"]
+        API["🔌 REST API\n/leads  /calls  /dashboard"]
+        WS["⚡ WebSocket Server\n/ws/audio-stream"]
+        AE["🤖 Agent Engine\nContext Loader → Flow Controller → Logger"]
+        LS["📈 Lead Scorer\nPost-call AI Analysis"]
+        CT["⏱️ Call Trigger\nCloud Tasks (60s delay)"]
+    end
+
+    subgraph GEMINI["🧠 GOOGLE AI — GEMINI"]
+        GL["🗣️ Gemini Live API\nReal-time Voice + Interruption Handling"]
+        GF["⚡ Gemini 2.0 Flash\nLead Scoring + Analysis"]
+    end
+
+    subgraph GCDB["🗄️ GOOGLE CLOUD DATA"]
+        FS["🔥 Firestore\nLeads · Calls · Transcripts · Scores"]
+        GCS["📦 Cloud Storage\nCall Recordings"]
+        SM["🔐 Secret Manager\nAPI Keys"]
+    end
+
+    subgraph GCOPS["🛠️ GOOGLE CLOUD OPS"]
+        CB["🔨 Cloud Build\nCI/CD Pipeline"]
+        CL["📋 Cloud Logging\nDeployment Proof for Judges"]
+        TF["⚙️ Terraform IaC\nBonus +0.2 pts"]
+    end
+
+    subgraph EXTERNAL["🌐 EXTERNAL SERVICES"]
+        GCal["📅 Google Calendar API\nAuto-book Meetings"]
+        WEB["🌍 Any Website\nForm Submission Source"]
+    end
+
+    %% Client to Backend
+    LF -->|"POST /api/leads"| API
+    DB -->|"GET /api/dashboard"| API
+    CU -->|"WebRTC Audio"| WS
+
+    %% Backend internal
+    API --> CT
+    CT -->|"Trigger in 60s"| AE
+    AE --> WS
+    WS <-->|"Bidirectional\nAudio Stream"| GL
+    AE --> LS
+    LS --> GF
+
+    %% Backend to Data
+    API <-->|"Read/Write"| FS
+    AE -->|"Save Transcript"| FS
+    LS -->|"Save Score"| FS
+    AE -->|"Save Recording"| GCS
+    API -->|"Fetch Keys"| SM
+
+    %% Gemini connections
+    GL -->|"Transcription"| AE
+    GF -->|"Lead Score + Reasoning"| LS
+
+    %% External
+    AE -->|"Book Meeting"| GCal
+    WEB -->|"Lead Submits Form"| LF
+
+    %% Ops
+    CB -->|"Deploy"| GCR
+    GCR -->|"Logs"| CL
+    TF -->|"Provision"| GCR
+
+    %% Styling
+    classDef google fill:#4285F4,stroke:#fff,color:#fff
+    classDef gemini fill:#8B5CF6,stroke:#fff,color:#fff
+    classDef data fill:#34A853,stroke:#fff,color:#fff
+    classDef client fill:#EA4335,stroke:#fff,color:#fff
+    classDef external fill:#FBBC05,stroke:#333,color:#333
+    classDef ops fill:#0F9D58,stroke:#fff,color:#fff
+
+    class GCR,CT,CB,CL google
+    class GL,GF gemini
+    class FS,GCS,SM data
+    class LF,DB,CU client
+    class GCal,WEB external
+    class TF ops
