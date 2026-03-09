@@ -1,0 +1,56 @@
+{
+  "generatedAt": "2026-03-09T17:18:23.549Z",
+  "languageCode": "en-US",
+  "voiceName": "en-US-Neural2-J (skipped)",
+  "scenes": {
+    "cold-open": {
+      "id": "cold-open",
+      "durationSeconds": 20,
+      "audioFile": null,
+      "transcript": "Every missed minute turns warm intent into a colder lead. LeadCall changes that by calling new prospects in sixty seconds and qualifying them with a live Gemini voice agent.",
+      "updatedAt": "2026-03-09T17:18:23.550Z"
+    },
+    "product-reveal": {
+      "id": "product-reveal",
+      "durationSeconds": 20,
+      "audioFile": null,
+      "transcript": "LeadCall is a live agent for sales teams. A lead submits a form, the AI starts the call, the transcript streams live, and the team gets a scored opportunity in one place.",
+      "updatedAt": "2026-03-09T17:18:23.550Z"
+    },
+    "outbound-hero": {
+      "id": "outbound-hero",
+      "durationSeconds": 55,
+      "audioFile": null,
+      "transcript": "Here is the main flow. A new lead lands, the countdown starts, the outbound session goes live, and the AI begins qualifying the buyer with natural back and forth voice.",
+      "updatedAt": "2026-03-09T17:18:23.550Z"
+    },
+    "qualification-payoff": {
+      "id": "qualification-payoff",
+      "durationSeconds": 30,
+      "audioFile": null,
+      "transcript": "After the call, LeadCall turns the conversation into signal. The team sees the score, the buying intent, the next action, and the live pipeline view updates instantly.",
+      "updatedAt": "2026-03-09T17:18:23.550Z"
+    },
+    "inbound-perspective": {
+      "id": "inbound-perspective",
+      "durationSeconds": 45,
+      "audioFile": null,
+      "transcript": "The second act flips the perspective. The AI answers the line, listens to the caller, captures the contact details, and fills the lead card while the conversation is still happening.",
+      "updatedAt": "2026-03-09T17:18:23.550Z"
+    },
+    "product-montage": {
+      "id": "product-montage",
+      "durationSeconds": 25,
+      "audioFile": null,
+      "transcript": "Beyond the hero demo, the product gives a business owner a clean operating surface for reviewing leads, calls, transcripts, settings, and conversion trends.",
+      "updatedAt": "2026-03-09T17:18:23.550Z"
+    },
+    "architecture-close": {
+      "id": "architecture-close",
+      "durationSeconds": 25,
+      "audioFile": null,
+      "transcript": "Under the hood, LeadCall runs on Google Cloud. The React frontend connects to a FastAPI backend on Cloud Run, Gemini Live handles the live conversation, and Firestore, Cloud Tasks, and Calendar complete the workflow.",
+      "updatedAt": "2026-03-09T17:18:23.550Z"
+    }
+  }
+}

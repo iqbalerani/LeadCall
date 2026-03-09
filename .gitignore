@@ -16,4 +16,7 @@ venv/
 service-account.json
 frontend/.env
 backend/.env
-
+video/node_modules/
+video/out/
+video/public/captures/
+video/public/audio/voiceover/

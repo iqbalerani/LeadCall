@@ -35,6 +35,19 @@ npm run dev
 
 Open [http://localhost:5173](http://localhost:5173).
 
+### Remotion Video
+
+```bash
+cd video
+npm install
+copy .env.example .env
+npm run video:capture
+npm run video:voice
+npm run video:render
+```
+
+The Remotion workspace renders the hackathon submission video and thumbnail into `video/out/`.
+
 ## Demo flow
 
 1. Open the Demo page.
@@ -68,3 +81,4 @@ firebase deploy --only hosting
 - Audio recording is not part of the MVP.
 - Set `MOCK_GEMINI_LIVE=true` if you want the full demo flow without a real Gemini key.
 - If Cloud Tasks is not available locally, the Demo page falls back to its own 60-second timer and initiates the call from the browser.
+- The `video/` workspace uses mocked API responses for deterministic capture footage and Google Cloud Text-to-Speech for judge-facing narration.
