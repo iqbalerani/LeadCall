@@ -17,6 +17,9 @@ from config import settings
 
 logger = logging.getLogger(__name__)
 
+_STREAM_END = object()
+_STOP_STREAM = object()
+
 _config_kwargs = {
     "response_modalities": ["AUDIO"],
     "speech_config": types.SpeechConfig(
@@ -27,13 +30,11 @@ _config_kwargs = {
     "realtime_input_config": types.RealtimeInputConfig(
         automatic_activity_detection=types.AutomaticActivityDetection(
             disabled=False,
-            start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_HIGH,
-            end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH,
-            prefix_padding_ms=120,
-            silence_duration_ms=700,
+            prefix_padding_ms=180,
+            silence_duration_ms=650,
         ),
-        activity_handling=types.ActivityHandling.NO_INTERRUPTION,
-        turn_coverage=types.TurnCoverage.TURN_INCLUDES_ALL_INPUT,
+        activity_handling=types.ActivityHandling.START_OF_ACTIVITY_INTERRUPTS,
+        turn_coverage=types.TurnCoverage.TURN_INCLUDES_ONLY_ACTIVITY,
     ),
     "input_audio_transcription": types.AudioTranscriptionConfig(),
     "output_audio_transcription": types.AudioTranscriptionConfig(),
@@ -50,7 +51,7 @@ class GeminiLiveSession:
         self.session = None
         self.is_active = False
         self.transcript: list[dict[str, Any]] = []
-        self._send_queue: asyncio.Queue[bytes | None] = asyncio.Queue()
+        self._send_queue: asyncio.Queue[bytes | object] = asyncio.Queue()
         self._receive_callbacks: list[Callable[[str, dict[str, Any]], Awaitable[None]]] = []
         self._logged_first_inbound_audio = False
         self._logged_first_outbound_audio = False
@@ -66,6 +67,9 @@ class GeminiLiveSession:
         try:
             if settings.gemini_mock_enabled:
                 await self._run_mock_session()
+                return
+            if self.lead_context.demo_mode == "inbound":
+                await self._run_inbound_two_phase_session()
                 return
             config = INPUT_AUDIO_CONFIG.model_copy(deep=True)
             config.system_instruction = build_system_prompt(self.lead_context)
@@ -90,14 +94,93 @@ class GeminiLiveSession:
             self.is_active = False
             await self._notify("session_complete", {})
 
+    async def _run_inbound_two_phase_session(self) -> None:
+        greeting_config = INPUT_AUDIO_CONFIG.model_copy(deep=True)
+        greeting_config.system_instruction = build_system_prompt(self.lead_context)
+
+        async with self.client.aio.live.connect(
+            model=settings.gemini_live_model,
+            config=greeting_config,
+        ) as greeting_session:
+            self.session = greeting_session
+            self.is_active = True
+            logger.info("Gemini Live greeting phase opened for %s (%s)", self.call_id, self.lead_context.demo_mode)
+            await self._send_opening_turn()
+            await self._receive_until_turn_complete()
+
+        if not self.is_active:
+            return
+
+        intake_config = INPUT_AUDIO_CONFIG.model_copy(deep=True)
+        intake_config.system_instruction = _build_inbound_followup_instruction(self.lead_context)
+
+        async with self.client.aio.live.connect(
+            model=settings.gemini_live_model,
+            config=intake_config,
+        ) as intake_session:
+            self.session = intake_session
+            logger.info("Gemini Live intake phase opened for %s (%s)", self.call_id, self.lead_context.demo_mode)
+            await self._run_turn_based_loop()
+
+    async def _run_turn_based_loop(self) -> None:
+        while self.is_active:
+            sent_audio = await self._send_until_stream_end()
+            if not sent_audio or not self.is_active:
+                break
+            await self._receive_until_turn_complete()
+
+    async def _send_until_stream_end(self) -> bool:
+        sent_audio = False
+        while self.is_active:
+            try:
+                chunk = await asyncio.wait_for(self._send_queue.get(), timeout=1.0)
+            except asyncio.TimeoutError:
+                continue
+
+            if chunk is _STOP_STREAM:
+                return False
+
+            if chunk is _STREAM_END:
+                if sent_audio:
+                    await self.session.send_realtime_input(audio_stream_end=True)
+                    return True
+                continue
+
+            try:
+                if not self._logged_first_inbound_audio:
+                    logger.info("First inbound audio chunk sent for %s", self.call_id)
+                    self._logged_first_inbound_audio = True
+                await self.session.send_realtime_input(
+                    audio={
+                        "data": chunk,
+                        "mime_type": "audio/pcm;rate=16000",
+                    }
+                )
+                sent_audio = True
+            except (ConnectionClosed, RuntimeError):
+                return False
+            except Exception as exc:
+                logger.exception("Gemini send turn failed for %s", self.call_id, exc_info=exc)
+                return False
+        return False
+
     async def _send_loop(self) -> None:
         while self.is_active:
             try:
                 chunk = await asyncio.wait_for(self._send_queue.get(), timeout=1.0)
             except asyncio.TimeoutError:
                 continue
-            if chunk is None:
+            if chunk is _STOP_STREAM:
                 break
+            if chunk is _STREAM_END:
+                try:
+                    await self.session.send_realtime_input(audio_stream_end=True)
+                except (ConnectionClosed, RuntimeError):
+                    break
+                except Exception as exc:
+                    logger.exception("Gemini stream-end send failed for %s", self.call_id, exc_info=exc)
+                    break
+                continue
             try:
                 if not self._logged_first_inbound_audio:
                     logger.info("First inbound audio chunk sent for %s", self.call_id)
@@ -119,34 +202,53 @@ class GeminiLiveSession:
             async for response in self.session.receive():
                 if not self.is_active:
                     break
-                server_content = getattr(response, "server_content", None)
-                delivered_audio = False
-                if getattr(response, "data", None):
-                    delivered_audio = await self._emit_agent_audio(response.data)
-                if not server_content:
-                    continue
-                model_turn = getattr(server_content, "model_turn", None)
-                if model_turn and getattr(model_turn, "parts", None):
-                    for part in model_turn.parts:
-                        text = getattr(part, "text", None)
-                        if text and not getattr(part, "thought", False):
-                            self._upsert_transcript_entry("agent", text)
-                            await self._notify("transcript_update", {"speaker": "agent", "text": self.transcript[-1]["text"]})
-                        inline_data = getattr(part, "inline_data", None)
-                        if inline_data and getattr(inline_data, "data", None) and not delivered_audio:
-                            await self._emit_agent_audio(inline_data.data)
-                await self._record_transcription("agent", getattr(server_content, "output_transcription", None))
-                await self._record_transcription("lead", getattr(server_content, "input_transcription", None))
-                if (
-                    getattr(server_content, "generation_complete", False)
-                    or getattr(server_content, "waiting_for_input", False)
-                    or getattr(server_content, "turn_complete", False)
-                ):
-                    await self._notify("agent_turn_complete", {})
+                await self._handle_response(response)
         except ConnectionClosedOK:
             logger.info("Gemini receive loop ended normally for %s", self.call_id)
         except ConnectionClosed as exc:
             logger.warning("Gemini receive loop closed for %s: %s", self.call_id, exc)
+
+    async def _receive_until_turn_complete(self) -> None:
+        try:
+            async for response in self.session.receive():
+                if not self.is_active:
+                    break
+                if await self._handle_response(response):
+                    break
+        except ConnectionClosedOK:
+            logger.info("Gemini greeting phase ended normally for %s", self.call_id)
+        except ConnectionClosed as exc:
+            logger.warning("Gemini greeting phase closed for %s: %s", self.call_id, exc)
+
+    async def _handle_response(self, response: Any) -> bool:
+        server_content = getattr(response, "server_content", None)
+        delivered_audio = False
+        if getattr(response, "data", None):
+            delivered_audio = await self._emit_agent_audio(response.data)
+        if not server_content:
+            return False
+
+        model_turn = getattr(server_content, "model_turn", None)
+        if model_turn and getattr(model_turn, "parts", None):
+            for part in model_turn.parts:
+                text = getattr(part, "text", None)
+                if text and not getattr(part, "thought", False):
+                    self._upsert_transcript_entry("agent", text)
+                    await self._notify("transcript_update", {"speaker": "agent", "text": self.transcript[-1]["text"]})
+                inline_data = getattr(part, "inline_data", None)
+                if inline_data and getattr(inline_data, "data", None) and not delivered_audio:
+                    await self._emit_agent_audio(inline_data.data)
+
+        await self._record_transcription("agent", getattr(server_content, "output_transcription", None))
+        await self._record_transcription("lead", getattr(server_content, "input_transcription", None))
+
+        turn_complete = (
+            getattr(server_content, "generation_complete", False)
+            or getattr(server_content, "turn_complete", False)
+        )
+        if turn_complete:
+            await self._notify("agent_turn_complete", {})
+        return turn_complete
 
     async def _record_transcription(self, speaker: str, transcription: Any) -> None:
         text = getattr(transcription, "text", None)
@@ -183,7 +285,7 @@ class GeminiLiveSession:
         return True
 
     async def _send_opening_turn(self) -> None:
-        """Kick off the call so the agent speaks first in browser-driven demos."""
+        """Kick off the call so the agent speaks first in inbound and outbound demos."""
         await self.session.send_client_content(
             turns=types.Content(
                 role="user",
@@ -196,18 +298,12 @@ class GeminiLiveSession:
         await self._send_queue.put(audio_bytes)
 
     async def send_audio_stream_end(self) -> None:
-        if not self.session or not self.is_active:
-            return
-        await self.session.send_realtime_input(audio_stream_end=True)
+        await self._send_queue.put(_STREAM_END)
 
     async def stop(self) -> None:
         self.is_active = False
-        await self._send_queue.put(None)
+        await self._send_queue.put(_STOP_STREAM)
         if self.session:
-            try:
-                await self.session.send_realtime_input(audio_stream_end=True)
-            except Exception:
-                pass
             await self.session.close()
 
     async def _run_mock_session(self) -> None:
@@ -254,6 +350,14 @@ def _merge_transcript_text(existing: str, incoming: str) -> str:
         return incoming
     if existing.endswith(incoming):
         return existing
-    if existing.endswith((".", "?", "!", ",")) or incoming.startswith(("'", ",", ".", "?", "!")):
+    if incoming.startswith(("'", ",", ".", "?", "!", ":", ";")):
         return f"{existing}{incoming}"
     return f"{existing} {incoming}"
+
+
+def _build_inbound_followup_instruction(lead_context: LeadContext) -> str:
+    return (
+        f"{build_system_prompt(lead_context)}\n\n"
+        "The opening greeting and self-introduction have already happened. "
+        "The caller will respond next. Continue naturally from their answer without restarting the call."
+    )

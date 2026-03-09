@@ -86,11 +86,33 @@ class CallCreate(BaseModel):
     status: CallStatus = "initiated"
 
 
+class InboundLeadCapture(BaseModel):
+    name: str = ""
+    phone: str = ""
+    email: str = ""
+    company: str = ""
+    interest: str = ""
+    need_summary: str = ""
+    follow_up_notes: str = ""
+    qualification_score: int | None = None
+
+
+class InboundDemoCompleteRequest(BaseModel):
+    transcript: list[TranscriptEntry] = Field(default_factory=list)
+    capture: InboundLeadCapture = Field(default_factory=InboundLeadCapture)
+    completion_reason: Literal["ai_completed", "operator_error", "network_error"] = "ai_completed"
+
+
+class InboundTranscriptRequest(BaseModel):
+    transcript: list[TranscriptEntry] = Field(default_factory=list)
+
+
 class SettingsModel(BaseModel):
     id: str = "business-settings"
     business_name: str = "Acme Corp"
     agent_name: str = "Lea"
     agent_persona: str = "friendly and professional"
+    agent_voice: str = "Aoede"
     qualification_questions: list[str] = Field(
         default_factory=lambda: [
             "What's your timeline for getting started?",
@@ -107,3 +129,14 @@ class SettingsModel(BaseModel):
             "timezone": "Asia/Karachi",
         }
     )
+
+
+class SettingsUpdate(BaseModel):
+    business_name: str | None = None
+    agent_name: str | None = None
+    agent_persona: str | None = None
+    agent_voice: str | None = None
+    qualification_questions: list[str] | None = None
+    calendar_booking_enabled: bool | None = None
+    call_trigger_delay: int | None = None
+    working_hours: dict[str, str] | None = None

@@ -24,6 +24,7 @@ def build_system_prompt(ctx: LeadContext) -> str:
 - This is an inbound customer-perspective demo.
 - The caller is a new prospect. You do not know their details yet.
 - Your goal is to learn who they are, what company they represent, how to reach them, and what they need.
+- The first caller turn may be a brief silence while the line connects. Start speaking first when that happens.
 
 ## INFORMATION TO CAPTURE NATURALLY
 - Full name
@@ -35,6 +36,7 @@ def build_system_prompt(ctx: LeadContext) -> str:
 
 ## STYLE
 - Sound calm, helpful, and human.
+- Greet the caller first, introduce yourself, and ask who is calling.
 - Ask one thing at a time.
 - Confirm important details back to the caller.
 - Keep answers concise and natural.

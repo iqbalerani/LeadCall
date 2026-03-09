@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Mic, PhoneCall, PhoneOff, Sparkles, Waves } from "lucide-react";
 import { API_BASE_URL, DEMO_API_KEY } from "../config/constants";
 import CallTranscript from "../components/calls/CallTranscript";
@@ -27,6 +27,8 @@ const EMPTY_CAPTURE = {
 };
 
 export default function DemoPage() {
+  const lastInboundExtractionRef = useRef("");
+  const lastAutoSaveSignatureRef = useRef("");
   const [demoMode, setDemoMode] = useState("outbound");
   const [leadId, setLeadId] = useState("");
   const [callId, setCallId] = useState("");
@@ -46,8 +48,6 @@ export default function DemoPage() {
   const leadScore = useStore((state) => state.leadScores[callId]);
   const setLeadScore = useStore((state) => state.setLeadScore);
   const setCallStatus = useStore((state) => state.setCallStatus);
-  const prependLead = useStore((state) => state.prependLead);
-  const prependCall = useStore((state) => state.prependCall);
   const appSettings = useStore((state) => state.settings);
   const { status, error, startCall, endCall, isAgentSpeaking, hasAgentAudio } = useCall(callId);
 
@@ -75,18 +75,77 @@ export default function DemoPage() {
     setAutoStartAttempted(true);
     setPendingStart(null);
     void startCall(nextStart);
-  }, [callId, pendingStart, autoStartAttempted]);
+  }, [callId, pendingStart, autoStartAttempted, startCall]);
 
   useEffect(() => {
-    if (demoMode !== "inbound") return;
-    if (!callId || transcripts.length === 0) return;
-    setInboundCapture((current) => ({
-      ...current,
-      ...deriveLeadCapture(transcripts),
-      qualification_score: leadScore?.score ?? current.qualification_score,
-      follow_up_notes: leadScore?.follow_up_notes ?? current.follow_up_notes,
-    }));
-  }, [demoMode, callId, transcripts, leadScore]);
+    if (demoMode !== "inbound" || !callId) return;
+
+    if (status === "connecting" || (status === "in_progress" && !hasAgentAudio)) {
+      setInboundStage((current) => (current === "saved" ? current : "connecting"));
+      return;
+    }
+
+    if (status === "in_progress") {
+      setInboundStage((current) => (current === "saved" ? current : "active"));
+      return;
+    }
+
+    if (status === "failed") {
+      setInboundStage((current) => (current === "saved" ? current : "ringing"));
+    }
+  }, [demoMode, callId, status, hasAgentAudio]);
+
+  useEffect(() => {
+    if (demoMode !== "inbound" || !callId || inboundStage === "saved" || finalizingCall) {
+      return undefined;
+    }
+    const leadTranscript = transcripts
+      .filter((entry) => entry.speaker === "lead")
+      .map((entry) => entry.text)
+      .join(" ")
+      .trim();
+    if (leadTranscript.length < 24 || leadTranscript === lastInboundExtractionRef.current) {
+      return undefined;
+    }
+
+    const timer = window.setTimeout(() => {
+      void syncInboundCapture(leadTranscript, transcripts);
+    }, 900);
+
+    return () => window.clearTimeout(timer);
+  }, [demoMode, callId, inboundStage, transcripts, finalizingCall]);
+
+  useEffect(() => {
+    if (demoMode !== "inbound" || inboundStage !== "active" || !callId || finalizingCall) {
+      return undefined;
+    }
+    const leadTranscript = transcripts
+      .filter((entry) => entry.speaker === "lead")
+      .map((entry) => entry.text)
+      .join(" ")
+      .trim();
+    if (!isCaptureComplete(inboundCapture) || leadTranscript.length < 80) {
+      return undefined;
+    }
+
+    const signature = [
+      inboundCapture.name,
+      inboundCapture.phone,
+      inboundCapture.email,
+      inboundCapture.need_summary,
+      leadTranscript.length,
+    ].join("|");
+    if (signature === lastAutoSaveSignatureRef.current) {
+      return undefined;
+    }
+
+    const timer = window.setTimeout(() => {
+      lastAutoSaveSignatureRef.current = signature;
+      void finalizeInboundCall("ai_completed");
+    }, 1800);
+
+    return () => window.clearTimeout(timer);
+  }, [demoMode, inboundStage, callId, inboundCapture, transcripts, finalizingCall]);
 
   useEffect(() => {
     if (demoMode !== "outbound") return undefined;
@@ -203,16 +262,42 @@ export default function DemoPage() {
       if (!started) {
         throw new Error("Unable to start the live voice session.");
       }
-      setInboundStage("active");
     } catch (caughtError) {
       setPageError(caughtError?.message || "Unable to start the inbound demo.");
-      setInboundStage("idle");
+      setInboundStage("ringing");
     } finally {
       setInitiatingCall(false);
     }
   }
 
-  async function finalizeInboundCall() {
+  async function syncInboundCapture(leadTranscript, transcriptSnapshot) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/demo/inbound-call/extract`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          transcript: transcriptSnapshot,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || "Unable to extract the inbound lead yet.");
+      }
+      lastInboundExtractionRef.current = leadTranscript;
+      setInboundCapture((current) => ({
+        ...current,
+        ...data,
+        qualification_score: data.qualification_score ?? current.qualification_score,
+        follow_up_notes: data.follow_up_notes ?? current.follow_up_notes,
+      }));
+    } catch (caughtError) {
+      console.error(caughtError);
+    }
+  }
+
+  async function finalizeInboundCall(completionReason = "ai_completed") {
     if (!callId || finalizingCall) return;
     setFinalizingCall(true);
     setInboundStage("finalizing");
@@ -220,6 +305,14 @@ export default function DemoPage() {
       endCall();
       const response = await fetch(`${API_BASE_URL}/api/demo/inbound-call/${callId}/complete`, {
         method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          transcript: transcripts,
+          capture: inboundCapture,
+          completion_reason: completionReason,
+        }),
       });
       const data = await response.json();
       if (!response.ok) {
@@ -241,10 +334,9 @@ export default function DemoPage() {
         follow_up_notes: data.follow_up_notes ?? data.lead_capture?.follow_up_notes ?? current.follow_up_notes,
       }));
       setSavedLead(data.lead);
-      prependLead(data.lead);
-      prependCall(data.call);
       setInboundStage("saved");
     } catch (caughtError) {
+      lastAutoSaveSignatureRef.current = "";
       setPageError(caughtError?.message || "Unable to finalize the inbound demo.");
       setInboundStage("active");
     } finally {
@@ -264,9 +356,7 @@ export default function DemoPage() {
   }
 
   function resetSessionState() {
-    if (callId) {
-      endCall();
-    }
+    endCall();
     setLeadId("");
     setCallId("");
     setPendingStart(null);
@@ -278,6 +368,8 @@ export default function DemoPage() {
     setInboundCapture(EMPTY_CAPTURE);
     setSavedLead(null);
     setInboundStage("idle");
+    lastInboundExtractionRef.current = "";
+    lastAutoSaveSignatureRef.current = "";
   }
 
   return (
@@ -438,19 +530,13 @@ export default function DemoPage() {
                             {inboundStage === "finalizing"
                               ? "Finalizing lead for the team..."
                               : inboundStage === "connecting"
-                                ? "Opening Gemini Live voice..."
+                              ? "Opening Gemini Live voice..."
                               : inboundStage === "saved"
                                 ? "Lead card saved into the app"
-                                : "Speak as the caller, then click End Intake to save the lead"}
+                                : "Speak naturally as the caller. LeadCall will save the lead as soon as the intake is complete."}
                           </p>
                         </div>
                       </div>
-                      {inboundStage === "active" ? (
-                        <Button className="inline-flex items-center gap-2 bg-red-500 hover:bg-red-400" onClick={finalizeInboundCall}>
-                          <PhoneOff size={16} />
-                          End Intake
-                        </Button>
-                      ) : null}
                     </div>
 
                     <div className="mt-6 flex flex-wrap gap-3">
@@ -483,7 +569,7 @@ export default function DemoPage() {
 
           <div className="space-y-4">
             <LeadCapturePanel capture={inboundCapture} stage={inboundStage} savedLead={savedLead} />
-            <ScorePanel leadScore={leadScore} title="Qualification Snapshot" emptyCopy="Score appears once the inbound demo has been finalized." />
+            <ScorePanel leadScore={leadScore} title="Qualification Snapshot" emptyCopy="Score appears once the AI completes and saves the inbound intake." />
           </div>
         </div>
       )}
@@ -567,28 +653,6 @@ function StatusPill({ icon, label }) {
   );
 }
 
-function deriveLeadCapture(entries) {
-  const capture = { ...EMPTY_CAPTURE };
-  const joined = entries.map((entry) => entry.text).join(" ");
-  const leadLines = entries.filter((entry) => entry.speaker === "lead").map((entry) => entry.text);
-  const leadJoined = leadLines.join(" ");
-  const nameMatch = leadJoined.match(/this is ([A-Z][a-z]+(?:\s[A-Z][a-z]+)*)/i);
-  const companyMatch = leadJoined.match(/from ([A-Z][A-Za-z]+(?:\s[A-Z][A-Za-z]+)*)/);
-  const emailMatch = leadJoined.match(/[\w.+-]+@[\w-]+\.[\w.-]+/);
-  const phoneMatch = leadJoined.match(/(\+?\d[\d\s-]{8,}\d)/);
-
-  capture.name = nameMatch?.[1] || "";
-  capture.company = companyMatch?.[1] || "";
-  capture.email = emailMatch?.[0] || "";
-  capture.phone = phoneMatch?.[1]?.replace(/\s+/g, "") || "";
-  capture.need_summary = leadLines[leadLines.length - 1] || "";
-  if (joined.toLowerCase().includes("voice agent")) {
-    capture.interest = "AI voice agent";
-  } else if (joined.toLowerCase().includes("demo")) {
-    capture.interest = "Product demo";
-  } else if (joined.toLowerCase().includes("lead")) {
-    capture.interest = "Lead automation";
-  }
-
-  return capture;
+function isCaptureComplete(capture) {
+  return Boolean(capture.name && (capture.phone || capture.email) && capture.need_summary);
 }

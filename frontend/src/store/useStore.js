@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { API_BASE_URL } from "../config/constants";
 
 const SETTINGS_STORAGE_KEY = "leadcall.settings";
 
@@ -6,6 +7,16 @@ const DEFAULT_SETTINGS = {
   businessName: "Acme Corp",
   agentVoice: "Aoede via Gemini Live",
 };
+
+const VOICE_LABEL_SUFFIX = " via Gemini Live";
+
+function voiceIdToLabel(voiceId) {
+  return `${voiceId || "Aoede"}${VOICE_LABEL_SUFFIX}`;
+}
+
+function voiceLabelToId(voiceLabel) {
+  return (voiceLabel || DEFAULT_SETTINGS.agentVoice).replace(VOICE_LABEL_SUFFIX, "").trim() || "Aoede";
+}
 
 function readStoredSettings() {
   if (typeof window === "undefined") {
@@ -52,9 +63,6 @@ function mergeTranscriptText(existing, incoming) {
   if (!current) return next;
   if (next.startsWith(current)) return next;
   if (current.endsWith(next)) return current;
-  if (current.endsWith(".") || current.endsWith("?") || current.endsWith("!") || current.endsWith(",")) {
-    return `${current}${next}`;
-  }
   if (next.startsWith("'") || next.startsWith(",") || next.startsWith(".") || next.startsWith("?") || next.startsWith("!")) {
     return `${current}${next}`;
   }
@@ -72,12 +80,31 @@ const useStore = create((set) => ({
   settings: initialSettings,
   settingsDraft: initialSettings,
   settingsSavedAt: null,
-  loadSettings: () => {
+  loadSettings: async () => {
     const storedSettings = readStoredSettings();
     set({
       settings: storedSettings,
       settingsDraft: storedSettings,
     });
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/settings`);
+      if (!response.ok) {
+        throw new Error("Unable to fetch settings.");
+      }
+      const payload = await response.json();
+      const nextSettings = {
+        businessName: payload.business_name || DEFAULT_SETTINGS.businessName,
+        agentVoice: voiceIdToLabel(payload.agent_voice),
+      };
+      persistSettings(nextSettings);
+      set({
+        settings: nextSettings,
+        settingsDraft: nextSettings,
+      });
+    } catch {
+      return storedSettings;
+    }
   },
   updateSettingsDraft: (partial) =>
     set((state) => ({
@@ -86,30 +113,57 @@ const useStore = create((set) => ({
         ...partial,
       },
     })),
-  saveSettings: () =>
-    set((state) => {
-      const nextSettings = {
-        businessName:
-          state.settingsDraft.businessName.trim() || DEFAULT_SETTINGS.businessName,
-        agentVoice:
-          state.settingsDraft.agentVoice.trim() || DEFAULT_SETTINGS.agentVoice,
-      };
-      persistSettings(nextSettings);
-      return {
-        settings: nextSettings,
-        settingsDraft: nextSettings,
-        settingsSavedAt: Date.now(),
-      };
-    }),
-  resetSettings: () =>
-    set(() => {
-      persistSettings(DEFAULT_SETTINGS);
-      return {
-        settings: DEFAULT_SETTINGS,
-        settingsDraft: DEFAULT_SETTINGS,
-        settingsSavedAt: Date.now(),
-      };
-    }),
+  saveSettings: async () => {
+    const state = useStore.getState();
+    const nextSettings = {
+      businessName:
+        state.settingsDraft.businessName.trim() || DEFAULT_SETTINGS.businessName,
+      agentVoice:
+        state.settingsDraft.agentVoice.trim() || DEFAULT_SETTINGS.agentVoice,
+    };
+    const response = await fetch(`${API_BASE_URL}/api/settings`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        business_name: nextSettings.businessName,
+        agent_voice: voiceLabelToId(nextSettings.agentVoice),
+      }),
+    });
+    if (!response.ok) {
+      throw new Error("Unable to save settings.");
+    }
+    persistSettings(nextSettings);
+    set({
+      settings: nextSettings,
+      settingsDraft: nextSettings,
+      settingsSavedAt: Date.now(),
+    });
+    return nextSettings;
+  },
+  resetSettings: async () => {
+    const response = await fetch(`${API_BASE_URL}/api/settings`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        business_name: DEFAULT_SETTINGS.businessName,
+        agent_voice: voiceLabelToId(DEFAULT_SETTINGS.agentVoice),
+      }),
+    });
+    if (!response.ok) {
+      throw new Error("Unable to reset settings.");
+    }
+    persistSettings(DEFAULT_SETTINGS);
+    set({
+      settings: DEFAULT_SETTINGS,
+      settingsDraft: DEFAULT_SETTINGS,
+      settingsSavedAt: Date.now(),
+    });
+    return DEFAULT_SETTINGS;
+  },
   setLeads: (leads) => set({ leads }),
   setCalls: (calls) => set({ calls }),
   setDashboardStats: (dashboardStats) => set({ dashboardStats }),
@@ -167,4 +221,4 @@ const useStore = create((set) => ({
 }));
 
 export default useStore;
-export { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY };
+export { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, voiceIdToLabel, voiceLabelToId };

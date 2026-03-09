@@ -1,11 +1,15 @@
+from datetime import timedelta
+
 from fastapi import APIRouter, HTTPException
+from google import genai
+from google.genai import types
 
 from agent.lead_extractor import extract_lead_from_transcript
 from agent.lead_scorer import score_call
 from agent.session_manager import active_sessions
 from config import settings
-from db.firestore import attach_lead_to_call, create_call, create_lead, get_call, save_transcript, update_call_status
-from db.models import CallCreate, InboundLeadCreate
+from db.firestore import attach_lead_to_call, create_call, create_lead, get_call, get_call_settings, save_transcript, update_call_status
+from db.models import CallCreate, InboundDemoCompleteRequest, InboundLeadCreate, InboundTranscriptRequest, utcnow
 
 router = APIRouter()
 
@@ -18,22 +22,56 @@ async def create_inbound_demo_call():
             detail="Inbound live voice requires a valid GEMINI_API_KEY with MOCK_GEMINI_LIVE=false.",
         )
     call = await create_call(CallCreate(lead_id=None))
-    return {"call_id": call.id, "status": call.status}
+    call_settings = await get_call_settings()
+    client = genai.Client(api_key=settings.gemini_api_key)
+    new_session_expire_time = utcnow() + timedelta(minutes=5)
+    expire_time = utcnow() + timedelta(minutes=30)
+    token = await client.aio.auth_tokens.create(
+        config=types.CreateAuthTokenConfig(
+            http_options=types.HttpOptions(api_version="v1alpha"),
+            uses=4,
+            new_session_expire_time=new_session_expire_time,
+            expire_time=expire_time,
+            live_connect_constraints=types.LiveConnectConstraints(
+                model=f"models/{settings.gemini_live_model}",
+            ),
+        )
+    )
+    return {
+        "call_id": call.id,
+        "status": call.status,
+        "auth_token": token.name,
+        "expires_at": new_session_expire_time,
+        "agent_name": call_settings.agent_name,
+        "business_name": call_settings.business_name,
+        "agent_voice": call_settings.agent_voice,
+        "live_model": settings.gemini_live_model,
+    }
 
 
 @router.post("/inbound-call/{call_id}/complete")
-async def complete_inbound_demo_call(call_id: str):
+async def complete_inbound_demo_call(call_id: str, payload: InboundDemoCompleteRequest):
     session = active_sessions.get(call_id)
-    existing_call = await get_call(call_id)
-    transcript = session.transcript if session else list(existing_call.transcript if existing_call else [])
     if session:
         await session.stop()
 
-    extracted = await extract_lead_from_transcript(transcript)
+    transcript = [entry.model_dump(mode="json") for entry in payload.transcript]
+    extracted = payload.capture.model_dump()
+    if not extracted["name"] or not (extracted["phone"] or extracted["email"]) or not extracted["need_summary"]:
+        fallback = await extract_lead_from_transcript(transcript)
+        extracted = {**fallback, **{key: value for key, value in extracted.items() if value}}
+
+    if not extracted["name"] or not (extracted["phone"] or extracted["email"]) or not extracted["need_summary"]:
+        raise HTTPException(
+            status_code=422,
+            detail="Inbound lead capture is incomplete. Name, one contact method, and need summary are required.",
+        )
+
     score_result = await score_call(transcript)
-    score_result["score"] = extracted["qualification_score"]
+    if extracted.get("qualification_score") is not None:
+        score_result["score"] = extracted["qualification_score"]
     score_result["reasoning"] = score_result.get("reasoning") or "Inbound lead captured from the customer-perspective demo."
-    score_result["follow_up_notes"] = extracted["follow_up_notes"]
+    score_result["follow_up_notes"] = extracted.get("follow_up_notes", "")
 
     lead = await create_lead(
         InboundLeadCreate(
@@ -61,4 +99,11 @@ async def complete_inbound_demo_call(call_id: str):
         "reasoning": score_result["reasoning"],
         "booking_made": score_result.get("booking_recommended", False),
         "follow_up_notes": score_result["follow_up_notes"],
+        "completion_reason": payload.completion_reason,
     }
+
+
+@router.post("/inbound-call/extract")
+async def extract_inbound_lead_capture(payload: InboundTranscriptRequest):
+    transcript = [entry.model_dump(mode="json") for entry in payload.transcript]
+    return await extract_lead_from_transcript(transcript)

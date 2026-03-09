@@ -50,3 +50,24 @@ def test_inbound_demo_endpoint_available_when_gemini_configured():
     body = response.json()
     assert body["status"] == "initiated"
     assert body["call_id"]
+    assert body["auth_token"].startswith("auth_tokens/")
+    assert body["agent_name"]
+    assert body["business_name"]
+    assert body["agent_voice"]
+
+
+def test_settings_round_trip():
+    original = client.get("/api/settings")
+    assert original.status_code == 200
+
+    response = client.patch(
+        "/api/settings",
+        json={
+            "business_name": "LeadCall Labs",
+            "agent_voice": "Kore",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["business_name"] == "LeadCall Labs"
+    assert body["agent_voice"] == "Kore"

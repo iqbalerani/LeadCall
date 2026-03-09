@@ -10,7 +10,17 @@ from uuid import uuid4
 from google.cloud import firestore
 
 from config import settings
-from db.models import CallCreate, CallRecord, InboundLeadCreate, Lead, LeadCreate, LeadUpdate, SettingsModel, utcnow
+from db.models import (
+    CallCreate,
+    CallRecord,
+    InboundLeadCreate,
+    Lead,
+    LeadCreate,
+    LeadUpdate,
+    SettingsModel,
+    SettingsUpdate,
+    utcnow,
+)
 
 LEADS_COLLECTION = "leads"
 CALLS_COLLECTION = "calls"
@@ -237,6 +247,18 @@ async def get_call_settings() -> SettingsModel:
         if snapshot.exists:
             return SettingsModel.model_validate(snapshot.to_dict())
     return SettingsModel.model_validate(_memory_store[SETTINGS_COLLECTION]["business-settings"])
+
+
+async def update_call_settings(data: SettingsUpdate) -> SettingsModel:
+    current = await get_call_settings()
+    updates = data.model_dump(exclude_none=True)
+    merged = current.model_copy(update=updates)
+    payload = merged.model_dump(mode="json")
+    client = _get_client()
+    if client:
+        client.collection(SETTINGS_COLLECTION).document("business-settings").set(payload)
+    _memory_store[SETTINGS_COLLECTION]["business-settings"] = payload
+    return merged
 
 
 async def get_dashboard_stats() -> dict[str, Any]:

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { CheckCircle2, RotateCcw, Save, Sparkles } from "lucide-react";
 import Button from "../components/shared/Button";
 import useStore, { DEFAULT_SETTINGS } from "../store/useStore";
@@ -10,6 +11,8 @@ const VOICE_OPTIONS = [
 ];
 
 export default function Settings() {
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const settings = useStore((state) => state.settings);
   const draft = useStore((state) => state.settingsDraft);
   const settingsSavedAt = useStore((state) => state.settingsSavedAt);
@@ -21,7 +24,31 @@ export default function Settings() {
     draft.businessName.trim() !== settings.businessName ||
     draft.agentVoice.trim() !== settings.agentVoice;
 
-  const savedMessage = settingsSavedAt ? "Saved to this browser" : "Changes stay on this device only";
+  const savedMessage = settingsSavedAt ? "Saved to the backend and this browser" : "Changes sync to the live demo backend";
+
+  async function handleSave() {
+    setSaving(true);
+    setError("");
+    try {
+      await saveSettings();
+    } catch (caughtError) {
+      setError(caughtError?.message || "Unable to save settings.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleReset() {
+    setSaving(true);
+    setError("");
+    try {
+      await resetSettings();
+    } catch (caughtError) {
+      setError(caughtError?.message || "Unable to reset settings.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -55,7 +82,7 @@ export default function Settings() {
             <p className="text-sm uppercase tracking-[0.3em] text-blue-300">Editable Settings</p>
             <h3 className="font-display text-3xl font-semibold">Business identity</h3>
             <p className="text-sm text-slate-400">
-              These values are stored in local browser memory and reused across reloads.
+              These values now drive the live backend prompt, token payload, and frontend demo copy.
             </p>
           </div>
 
@@ -95,15 +122,16 @@ export default function Settings() {
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Button
               className="inline-flex items-center gap-2"
-              onClick={saveSettings}
-              disabled={!isDirty}
+              onClick={handleSave}
+              disabled={!isDirty || saving}
             >
               <Save size={16} />
-              Save Settings
+              {saving ? "Saving..." : "Save Settings"}
             </Button>
             <Button
               className="inline-flex items-center gap-2 border-white/10 bg-white/5 hover:bg-white/10"
-              onClick={resetSettings}
+              onClick={handleReset}
+              disabled={saving}
             >
               <RotateCcw size={16} />
               Reset to Defaults
@@ -112,6 +140,7 @@ export default function Settings() {
               {savedMessage}
             </p>
           </div>
+          {error ? <p className="mt-4 text-sm text-amber-300">{error}</p> : null}
         </section>
 
         <section className="glass-panel rounded-[32px] border border-cyan-400/10 p-8">
@@ -128,7 +157,7 @@ export default function Settings() {
             <div className="rounded-[28px] border border-white/10 bg-black/20 p-5">
               <p className="text-xs uppercase tracking-[0.28em] text-slate-500">Voice label</p>
               <p className="mt-3 text-lg text-slate-100">{draft.agentVoice || DEFAULT_SETTINGS.agentVoice}</p>
-              <p className="mt-2 text-sm text-slate-400">Frontend-only for now. Gemini voice config stays unchanged.</p>
+              <p className="mt-2 text-sm text-slate-400">Used for the inbound live call voice and the demo UI label.</p>
             </div>
 
             <div className="rounded-[28px] border border-emerald-400/15 bg-emerald-500/10 p-5 text-sm text-emerald-100">
