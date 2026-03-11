@@ -1,285 +1,138 @@
-# LeadCall — Technology Stack & Architecture
-> AI Voice Agent That Instantly Calls & Qualifies Leads in Real-Time
+# LeadCall Architecture
 
----
+This diagram reflects the current MVP implementation in this repository, including:
 
-## 🧱 Technology Stack
+- React + Vite frontend routes for dashboard, leads, calls, demo, and settings
+- FastAPI APIs plus the live WebSocket audio transport
+- Gemini Live for real-time voice and Gemini Flash for scoring/extraction
+- Firestore, Cloud Tasks, and Google Calendar integration points
+- Local-development fallbacks for demos when cloud services are unavailable
 
-### Frontend
-| Layer | Technology | Why |
-|---|---|---|
-| Framework | **React + Vite** | Fast, lightweight, easy to deploy |
-| Styling | **Tailwind CSS** | Rapid UI development |
-| Real-time Audio | **WebRTC (browser native)** | Handles mic input/output for live calls |
-| State Management | **Zustand** | Simple, no boilerplate |
-| Charts/Dashboard | **Recharts** | Lead stats, call volumes, conversion rates |
-| Hosting | **Firebase Hosting or Cloud Run** | Fast CDN, ties into Google ecosystem |
+## High-Level Diagram
 
----
+```mermaid
+flowchart LR
+    subgraph U["Users"]
+        Prospect["Prospect / Demo User"]
+        Ops["Sales Team / Judge"]
+    end
 
-### Backend
-| Layer | Technology | Why |
-|---|---|---|
-| Runtime | **Python (FastAPI)** | Fast async API, great for streaming |
-| Real-time Transport | **WebSockets** | Bidirectional audio streaming to Gemini |
-| AI Engine | **Gemini Live API (gemini-2.0-flash-live)** | Real-time voice, interruption handling, context awareness |
-| AI SDK | **Google GenAI SDK** | Required by hackathon rules |
-| Voice Synthesis | **Gemini Live native voice output** | No extra TTS needed |
-| Phone/WebRTC Bridge | **Daily.co or Livekit (open source)** | Connects browser audio to backend |
-| Task Queue | **Google Cloud Tasks** | Triggers instant call on lead submission |
-| Deployment | **Google Cloud Run** | Serverless, auto-scaling, GCP native |
+    subgraph F["Frontend - React + Vite"]
+        Demo["Demo Page\nSubmit lead, countdown, live transcript"]
+        Dashboard["Dashboard\nStats, leads, call history"]
+        Settings["Settings\nBusiness profile, agent persona, questions"]
+        CallHook["useCall hook\nMic capture, audio playback, WS client"]
+        State["Zustand Store"]
+    end
 
----
+    subgraph B["Backend - FastAPI on Cloud Run"]
+        LeadsAPI["/api/leads"]
+        CallsAPI["/api/calls"]
+        DashboardAPI["/api/dashboard"]
+        DemoAPI["/api/demo"]
+        SettingsAPI["/api/settings"]
+        WS["/ws/call/{call_id}"]
+        SessionMgr["Session Manager"]
+        Context["Context Loader"]
+        Conversation["Conversation Prompt Builder"]
+        Scorer["Lead Scorer"]
+    end
 
-### Database & Storage
-| Layer | Technology | Why |
-|---|---|---|
-| Primary Database | **Firestore (NoSQL)** | Real-time updates, GCP native, no server management |
-| Lead Storage | **Firestore Collections** | Leads, calls, transcripts, bookings |
-| File Storage | **Google Cloud Storage** | Call recordings (optional) |
-| Cache | **Redis (Cloud Memorystore)** | Session state during active calls |
+    subgraph AI["Google AI"]
+        GeminiLive["Gemini Live API\nRealtime voice + transcription"]
+        GeminiFlash["Gemini Flash\nPost-call scoring and extraction"]
+    end
 
----
+    subgraph Data["Data + Google Cloud Services"]
+        Firestore["Firestore\nleads, calls, settings"]
+        Tasks["Cloud Tasks\n60 second delayed trigger"]
+        Calendar["Google Calendar\nMeeting booking scaffold"]
+        Secrets["Env / Secret Manager"]
+        Logs["Cloud Logging"]
+    end
 
-### AI & Intelligence Layer
-| Feature | Technology |
-|---|---|
-| Real-time voice conversation | **Gemini Live API** |
-| Lead context understanding | **Gemini 2.0 Flash** (reads form data before call) |
-| Transcript generation | **Gemini Live built-in transcription** |
-| Lead scoring | **Gemini Pro** (post-call analysis) |
-| Sentiment analysis | **Gemini Pro** (during/after call) |
-| Calendar booking | **Google Calendar API** |
+    subgraph Local["Local Demo Fallbacks"]
+        InMemory["In-memory data store"]
+        BrowserTimer["Frontend countdown fallback"]
+        MockVoice["Mock Gemini session"]
+    end
 
----
+    Prospect --> Demo
+    Ops --> Dashboard
+    Ops --> Settings
 
-### Infrastructure & DevOps
-| Tool | Purpose |
-|---|---|
-| **Google Cloud Run** | Backend container hosting |
-| **Google Cloud Build** | CI/CD pipeline (bonus points IaC) |
-| **Terraform** | Infrastructure as Code (hackathon bonus +0.2 pts) |
-| **Docker** | Containerization |
-| **GitHub** | Public code repository |
-| **Google Cloud Logging** | Proof of deployment for judges |
-| **Secret Manager** | API keys management |
+    Demo --> State
+    Dashboard --> State
+    Settings --> State
+    Demo --> CallHook
+    Dashboard --> CallHook
 
----
+    Demo -->|"POST create lead"| LeadsAPI
+    Demo -->|"POST inbound demo start"| DemoAPI
+    Dashboard -->|"GET stats, leads, calls"| DashboardAPI
+    Dashboard -->|"GET / PATCH lead and call data"| LeadsAPI
+    Dashboard -->|"GET calls / end call"| CallsAPI
+    Settings -->|"GET / PATCH settings"| SettingsAPI
+    CallHook -->|"WS audio_start, audio_chunk, audio_end"| WS
 
-## 🏗️ System Architecture
+    LeadsAPI --> Firestore
+    LeadsAPI --> Tasks
+    Tasks -->|"POST /api/calls/initiate/{lead_id}"| CallsAPI
+    CallsAPI --> Firestore
+    DashboardAPI --> Firestore
+    DemoAPI --> Firestore
+    SettingsAPI --> Firestore
 
-### High-Level Overview
+    CallsAPI --> SessionMgr
+    DemoAPI --> SessionMgr
+    WS --> SessionMgr
+    SessionMgr --> Context
+    SessionMgr --> Conversation
+    Conversation --> GeminiLive
+    Context --> GeminiLive
+    WS <-->|Realtime PCM audio + transcript events| GeminiLive
+    SessionMgr --> Scorer
+    Scorer --> GeminiFlash
+    Scorer --> Firestore
+    SessionMgr --> Calendar
+    B --> Secrets
+    B --> Logs
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        FRONTEND                             │
-│  React Dashboard  │  Lead Form Widget  │  Live Call UI      │
-└──────────┬──────────────────┬──────────────────┬────────────┘
-           │ HTTPS/REST        │ WebSocket         │ WebRTC Audio
-           ▼                   ▼                   ▼
-┌─────────────────────────────────────────────────────────────┐
-│                  GOOGLE CLOUD RUN (Backend)                 │
-│                                                             │
-│  FastAPI Server                                             │
-│  ├── /api/leads          → Lead ingestion endpoint         │
-│  ├── /api/call/initiate  → Trigger outbound call           │
-│  ├── /ws/audio-stream    → WebSocket for live audio        │
-│  └── /api/dashboard      → Stats, transcripts, leads       │
-│                                                             │
-│  LeadCall Agent Engine                                      │
-│  ├── Lead Context Loader  (reads lead data before call)    │
-│  ├── Gemini Live Session Manager                           │
-│  ├── Conversation Flow Controller                          │
-│  ├── Transcript Logger                                     │
-│  └── Lead Scorer (post-call)                               │
-└──────────┬──────────────────┬──────────────────────────────┘
-           │                   │
-           ▼                   ▼
-┌──────────────────┐  ┌────────────────────────────────────┐
-│   FIRESTORE DB   │  │     GEMINI LIVE API                │
-│                  │  │                                    │
-│  • leads         │  │  • Real-time audio streaming       │
-│  • calls         │  │  • Natural interruption handling   │
-│  • transcripts   │  │  • Built-in voice persona          │
-│  • bookings      │  │  • Context-aware responses         │
-│  • lead_scores   │  │  • Live transcription              │
-└──────────────────┘  └────────────────────────────────────┘
-           │
-           ▼
-┌──────────────────────────────┐
-│  GOOGLE CALENDAR API         │
-│  Auto-book meetings from     │
-│  successful lead calls       │
-└──────────────────────────────┘
-```
+    LeadsAPI -. development fallback .-> InMemory
+    DashboardAPI -. development fallback .-> InMemory
+    SettingsAPI -. development fallback .-> InMemory
+    CallsAPI -. no Cloud Tasks available .-> BrowserTimer
+    SessionMgr -. mock mode .-> MockVoice
 
----
+    classDef frontend fill:#10233f,stroke:#6aa6ff,color:#eaf2ff,stroke-width:1px;
+    classDef backend fill:#13291f,stroke:#49c27d,color:#eefdf5,stroke-width:1px;
+    classDef ai fill:#2d1b4d,stroke:#b18cff,color:#f5efff,stroke-width:1px;
+    classDef cloud fill:#3a2a13,stroke:#f0b35a,color:#fff6e8,stroke-width:1px;
+    classDef local fill:#3b1620,stroke:#ff7a9a,color:#fff1f4,stroke-width:1px;
+    classDef user fill:#1d2433,stroke:#aab7cf,color:#f8fbff,stroke-width:1px;
 
-## 🔄 Core User Flow
-
-### Flow 1: Lead Submits a Form
-```
-1. Lead fills out form on any website (your widget or API)
-        ↓
-2. POST /api/leads → Firestore stores lead data
-        ↓
-3. Cloud Tasks triggers /api/call/initiate within 60 seconds
-        ↓
-4. Backend loads lead context (name, interest, source)
-        ↓
-5. Gemini Live session opens with lead context pre-loaded
-        ↓
-6. WebRTC call connects lead's browser to Gemini Live
-        ↓
-7. AI agent greets lead by name, starts qualifying conversation
-        ↓
-8. Natural back-and-forth voice conversation with interruptions
-        ↓
-9. Agent books meeting via Google Calendar if lead qualifies
-        ↓
-10. Post-call: transcript + lead score saved to Firestore
-        ↓
-11. Dashboard updates in real-time
+    class Demo,Dashboard,Settings,CallHook,State frontend;
+    class LeadsAPI,CallsAPI,DashboardAPI,DemoAPI,SettingsAPI,WS,SessionMgr,Context,Conversation,Scorer backend;
+    class GeminiLive,GeminiFlash ai;
+    class Firestore,Tasks,Calendar,Secrets,Logs cloud;
+    class InMemory,BrowserTimer,MockVoice local;
+    class Prospect,Ops user;
 ```
 
-### Flow 2: Business Owner Reviews Dashboard
-```
-Dashboard shows:
-├── Total leads today / this week / this month
-├── Call completion rate
-├── Qualified vs unqualified leads
-├── Full call transcripts (searchable)
-├── Lead scores with reasoning
-├── Calendar bookings made by AI
-└── Escalations needed (human follow-up flags)
-```
+## How To Read It
 
----
+- The demo page creates outbound leads and can also start the inbound live demo flow.
+- The `useCall` hook owns browser microphone capture, WebSocket transport, and agent audio playback.
+- FastAPI handles CRUD APIs plus the `/ws/call/{call_id}` realtime stream.
+- `GeminiLiveSession` manages the live voice conversation, while `lead_scorer.py` sends transcripts to Gemini Flash after the call.
+- Firestore stores leads, calls, transcripts, scores, and settings.
+- Cloud Tasks is used in production to trigger a call after 60 seconds, while local demos fall back to a browser timer.
 
-## 🤖 Gemini Live Agent Conversation Design
+## Source Of Truth
 
-```
-SYSTEM PROMPT STRUCTURE:
-┌─────────────────────────────────────────────┐
-│ You are [Business Name]'s AI assistant.     │
-│ You are calling [Lead Name] who enquired    │
-│ about [Product/Service] from [Source].      │
-│                                             │
-│ Your goals:                                 │
-│ 1. Confirm their interest                   │
-│ 2. Understand their timeline                │
-│ 3. Identify their budget range              │
-│ 4. Book a meeting if qualified              │
-│ 5. Politely end if not qualified            │
-│                                             │
-│ Personality: Friendly, professional,        │
-│ concise. Never robotic. Handle              │
-│ interruptions naturally.                    │
-└─────────────────────────────────────────────┘
-```
-
----
-
-## 📁 Project Folder Structure
-
-```
-leadcall/
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── Dashboard.jsx
-│   │   │   ├── LeadTable.jsx
-│   │   │   ├── CallTranscript.jsx
-│   │   │   ├── LiveCallUI.jsx
-│   │   │   └── LeadForm.jsx
-│   │   ├── pages/
-│   │   │   ├── Home.jsx
-│   │   │   ├── Leads.jsx
-│   │   │   └── Settings.jsx
-│   │   └── App.jsx
-│   └── package.json
-│
-├── backend/
-│   ├── main.py                  # FastAPI entry point
-│   ├── agent/
-│   │   ├── gemini_live.py       # Gemini Live API integration
-│   │   ├── conversation.py      # Conversation flow logic
-│   │   ├── lead_scorer.py       # Post-call lead scoring
-│   │   └── context_loader.py    # Pre-call context preparation
-│   ├── api/
-│   │   ├── leads.py             # Lead CRUD endpoints
-│   │   ├── calls.py             # Call initiation & management
-│   │   └── dashboard.py         # Stats & analytics endpoints
-│   ├── db/
-│   │   └── firestore.py         # Firestore client
-│   ├── requirements.txt
-│   └── Dockerfile
-│
-├── infrastructure/
-│   ├── main.tf                  # Terraform IaC (bonus points)
-│   ├── variables.tf
-│   └── outputs.tf
-│
-├── architecture/
-│   └── diagram.png              # For submission
-│
-├── docker-compose.yml
-└── README.md                    # Spin-up instructions
-```
-
----
-
-## ☁️ Google Cloud Services Used
-
-| Service | Purpose | Required? |
-|---|---|---|
-| **Cloud Run** | Host FastAPI backend | ✅ Yes (mandatory) |
-| **Firestore** | Lead & call database | ✅ Yes |
-| **Gemini Live API (Vertex AI)** | Real-time voice agent | ✅ Yes |
-| **Cloud Tasks** | Trigger call within 60s of lead | ✅ Yes |
-| **Cloud Build** | CI/CD pipeline | ✅ Bonus |
-| **Cloud Storage** | Call recordings | Optional |
-| **Secret Manager** | API key management | Recommended |
-| **Cloud Logging** | Proof of deployment for judges | ✅ Yes |
-| **Memorystore (Redis)** | Session state during calls | Optional |
-
----
-
-## 🧪 Demo Script (For Your 4-Minute Video)
-
-```
-00:00 - 00:30  Problem statement
-               "Businesses lose 80% of leads because they follow up too late.
-               The average response time is 47 hours. LeadCall responds in 60 seconds."
-
-00:30 - 01:00  Show the dashboard (clean, professional)
-               Walk through: leads list, call transcripts, lead scores
-
-01:00 - 02:30  LIVE DEMO (the wow moment)
-               - Submit a lead form live on screen
-               - Watch the dashboard update instantly
-               - See the call trigger in Cloud Logs (GCP proof)
-               - Show the AI having a real voice conversation
-               - Show interruption handling ("wait, can I ask something?")
-               - Agent books a meeting
-
-02:30 - 03:00  Show the transcript + lead score generated post-call
-
-03:00 - 03:30  Architecture diagram walkthrough
-
-03:30 - 04:00  "LeadCall is live at [URL]. Built on Google Cloud + Gemini Live API."
-```
-
----
-
-## 🎯 Bonus Points Checklist
-
-- [ ] **+0.6 pts** — Publish blog on dev.to: *"How I built a real-time AI lead qualification agent with Gemini Live API"*
-- [ ] **+0.2 pts** — Terraform IaC in `/infrastructure` folder in repo
-- [ ] **+0.2 pts** — Join GDG Pakistan and add public profile link to submission
-
-**Maximum possible score: 6.0 / 6.0**
-
----
-
-*Built for the Gemini Live Agent Challenge 2026 | Google Cloud + Gemini Live API*
+- Mermaid source: `LeadCall_Diagram.mermaid`
+- Backend entrypoint: `backend/main.py`
+- Live transport: `backend/api/websocket.py`
+- Gemini session orchestration: `backend/agent/gemini_live.py`
+- Frontend routes: `frontend/src/App.jsx`
+- Frontend call transport: `frontend/src/hooks/useCall.js`

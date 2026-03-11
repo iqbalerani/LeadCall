@@ -1,84 +1,108 @@
-graph TB
-    subgraph CLIENT["🖥️ CLIENT LAYER"]
-        LF["📋 Lead Capture Form\n(Embeddable Widget)"]
-        DB["📊 React Dashboard\n(Leads, Transcripts, Scores)"]
-        CU["🎙️ Live Call UI\n(WebRTC Audio)"]
+flowchart LR
+    %% LeadCall high-level architecture
+
+    subgraph U["Users"]
+        Prospect["Prospect / Demo User"]
+        Ops["Sales Team / Judge"]
     end
 
-    subgraph GCR["☁️ GOOGLE CLOUD RUN — Backend (FastAPI)"]
-        API["🔌 REST API\n/leads  /calls  /dashboard"]
-        WS["⚡ WebSocket Server\n/ws/audio-stream"]
-        AE["🤖 Agent Engine\nContext Loader → Flow Controller → Logger"]
-        LS["📈 Lead Scorer\nPost-call AI Analysis"]
-        CT["⏱️ Call Trigger\nCloud Tasks (60s delay)"]
+    subgraph F["Frontend - React + Vite"]
+        Demo["Demo Page\nSubmit lead, countdown, live transcript"]
+        Dashboard["Dashboard\nStats, leads, call history"]
+        Settings["Settings\nBusiness profile, agent persona, questions"]
+        CallHook["useCall hook\nMic capture, audio playback, WS client"]
+        State["Zustand Store"]
     end
 
-    subgraph GEMINI["🧠 GOOGLE AI — GEMINI"]
-        GL["🗣️ Gemini Live API\nReal-time Voice + Interruption Handling"]
-        GF["⚡ Gemini 2.0 Flash\nLead Scoring + Analysis"]
+    subgraph B["Backend - FastAPI on Cloud Run"]
+        LeadsAPI["/api/leads"]
+        CallsAPI["/api/calls"]
+        DashboardAPI["/api/dashboard"]
+        DemoAPI["/api/demo"]
+        SettingsAPI["/api/settings"]
+        WS["/ws/call/{call_id}"]
+        SessionMgr["Session Manager"]
+        Context["Context Loader"]
+        Conversation["Conversation Prompt Builder"]
+        Scorer["Lead Scorer"]
     end
 
-    subgraph GCDB["🗄️ GOOGLE CLOUD DATA"]
-        FS["🔥 Firestore\nLeads · Calls · Transcripts · Scores"]
-        GCS["📦 Cloud Storage\nCall Recordings"]
-        SM["🔐 Secret Manager\nAPI Keys"]
+    subgraph AI["Google AI"]
+        GeminiLive["Gemini Live API\nRealtime voice + transcription"]
+        GeminiFlash["Gemini Flash\nPost-call scoring and extraction"]
     end
 
-    subgraph GCOPS["🛠️ GOOGLE CLOUD OPS"]
-        CB["🔨 Cloud Build\nCI/CD Pipeline"]
-        CL["📋 Cloud Logging\nDeployment Proof for Judges"]
-        TF["⚙️ Terraform IaC\nBonus +0.2 pts"]
+    subgraph Data["Data + Google Cloud Services"]
+        Firestore["Firestore\nleads, calls, settings"]
+        Tasks["Cloud Tasks\n60 second delayed trigger"]
+        Calendar["Google Calendar\nMeeting booking scaffold"]
+        Secrets["Env / Secret Manager"]
+        Logs["Cloud Logging"]
     end
 
-    subgraph EXTERNAL["🌐 EXTERNAL SERVICES"]
-        GCal["📅 Google Calendar API\nAuto-book Meetings"]
-        WEB["🌍 Any Website\nForm Submission Source"]
+    subgraph Local["Local Demo Fallbacks"]
+        InMemory["In-memory data store"]
+        BrowserTimer["Frontend countdown fallback"]
+        MockVoice["Mock Gemini session"]
     end
 
-    %% Client to Backend
-    LF -->|"POST /api/leads"| API
-    DB -->|"GET /api/dashboard"| API
-    CU -->|"WebRTC Audio"| WS
+    Prospect --> Demo
+    Ops --> Dashboard
+    Ops --> Settings
 
-    %% Backend internal
-    API --> CT
-    CT -->|"Trigger in 60s"| AE
-    AE --> WS
-    WS <-->|"Bidirectional\nAudio Stream"| GL
-    AE --> LS
-    LS --> GF
+    Demo --> State
+    Dashboard --> State
+    Settings --> State
+    Demo --> CallHook
+    Dashboard --> CallHook
 
-    %% Backend to Data
-    API <-->|"Read/Write"| FS
-    AE -->|"Save Transcript"| FS
-    LS -->|"Save Score"| FS
-    AE -->|"Save Recording"| GCS
-    API -->|"Fetch Keys"| SM
+    Demo -->|"POST create lead"| LeadsAPI
+    Demo -->|"POST inbound demo start"| DemoAPI
+    Dashboard -->|"GET stats, leads, calls"| DashboardAPI
+    Dashboard -->|"GET / PATCH lead and call data"| LeadsAPI
+    Dashboard -->|"GET calls / end call"| CallsAPI
+    Settings -->|"GET / PATCH settings"| SettingsAPI
+    CallHook -->|"WS audio_start, audio_chunk, audio_end"| WS
 
-    %% Gemini connections
-    GL -->|"Transcription"| AE
-    GF -->|"Lead Score + Reasoning"| LS
+    LeadsAPI --> Firestore
+    LeadsAPI --> Tasks
+    Tasks -->|"POST /api/calls/initiate/{lead_id}"| CallsAPI
+    CallsAPI --> Firestore
+    DashboardAPI --> Firestore
+    DemoAPI --> Firestore
+    SettingsAPI --> Firestore
 
-    %% External
-    AE -->|"Book Meeting"| GCal
-    WEB -->|"Lead Submits Form"| LF
+    CallsAPI --> SessionMgr
+    DemoAPI --> SessionMgr
+    WS --> SessionMgr
+    SessionMgr --> Context
+    SessionMgr --> Conversation
+    Conversation --> GeminiLive
+    Context --> GeminiLive
+    WS <-->|Realtime PCM audio + transcript events| GeminiLive
+    SessionMgr --> Scorer
+    Scorer --> GeminiFlash
+    Scorer --> Firestore
+    SessionMgr --> Calendar
+    B --> Secrets
+    B --> Logs
 
-    %% Ops
-    CB -->|"Deploy"| GCR
-    GCR -->|"Logs"| CL
-    TF -->|"Provision"| GCR
+    LeadsAPI -. development fallback .-> InMemory
+    DashboardAPI -. development fallback .-> InMemory
+    SettingsAPI -. development fallback .-> InMemory
+    CallsAPI -. no Cloud Tasks available .-> BrowserTimer
+    SessionMgr -. mock mode .-> MockVoice
 
-    %% Styling
-    classDef google fill:#4285F4,stroke:#fff,color:#fff
-    classDef gemini fill:#8B5CF6,stroke:#fff,color:#fff
-    classDef data fill:#34A853,stroke:#fff,color:#fff
-    classDef client fill:#EA4335,stroke:#fff,color:#fff
-    classDef external fill:#FBBC05,stroke:#333,color:#333
-    classDef ops fill:#0F9D58,stroke:#fff,color:#fff
+    classDef frontend fill:#10233f,stroke:#6aa6ff,color:#eaf2ff,stroke-width:1px;
+    classDef backend fill:#13291f,stroke:#49c27d,color:#eefdf5,stroke-width:1px;
+    classDef ai fill:#2d1b4d,stroke:#b18cff,color:#f5efff,stroke-width:1px;
+    classDef cloud fill:#3a2a13,stroke:#f0b35a,color:#fff6e8,stroke-width:1px;
+    classDef local fill:#3b1620,stroke:#ff7a9a,color:#fff1f4,stroke-width:1px;
+    classDef user fill:#1d2433,stroke:#aab7cf,color:#f8fbff,stroke-width:1px;
 
-    class GCR,CT,CB,CL google
-    class GL,GF gemini
-    class FS,GCS,SM data
-    class LF,DB,CU client
-    class GCal,WEB external
-    class TF ops
+    class Demo,Dashboard,Settings,CallHook,State frontend;
+    class LeadsAPI,CallsAPI,DashboardAPI,DemoAPI,SettingsAPI,WS,SessionMgr,Context,Conversation,Scorer backend;
+    class GeminiLive,GeminiFlash ai;
+    class Firestore,Tasks,Calendar,Secrets,Logs cloud;
+    class InMemory,BrowserTimer,MockVoice local;
+    class Prospect,Ops user;
