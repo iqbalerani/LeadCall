@@ -40,6 +40,13 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         origins = {origin.strip() for origin in self.cors_origins.split(",") if origin.strip()}
+        if self.google_cloud_project and self.google_cloud_project != "your-project-id":
+            origins.update(
+                {
+                    f"https://{self.google_cloud_project}.web.app",
+                    f"https://{self.google_cloud_project}.firebaseapp.com",
+                }
+            )
         if self.app_env == "development":
             origins.update(
                 {

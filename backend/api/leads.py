@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 
 from config import settings
 from db.firestore import create_lead, get_calls_for_lead, get_lead, list_leads, update_lead_status
@@ -11,12 +11,13 @@ router = APIRouter()
 @router.post("")
 async def create_lead_route(
     payload: LeadCreate,
+    request: Request,
     x_demo_api_key: str = Header(default="", alias="x-demo-api-key"),
 ):
     if x_demo_api_key != settings.demo_api_key:
         raise HTTPException(status_code=401, detail="Invalid demo API key")
     lead = await create_lead(payload)
-    task_enqueued = await enqueue_call_trigger(lead.id)
+    task_enqueued = await enqueue_call_trigger(lead.id, base_url=str(request.base_url))
     return {
         "id": lead.id,
         "status": lead.status,

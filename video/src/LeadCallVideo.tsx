@@ -109,7 +109,7 @@ const SceneAudio = ({
         <Audio
           src={staticFile(scene.callAudio)}
           volume={(frame) =>
-            interpolate(frame, [0, FPS * 2, FPS * 8], [0, 0.06, 0], {
+            interpolate(frame, [0, FPS * 1.5, FPS * 5], [0, 0.018, 0], {
               extrapolateLeft: "clamp",
               extrapolateRight: "clamp",
             })

@@ -12,8 +12,17 @@ variable "queue_name" {
   default = "leadcall-queue"
 }
 
-variable "backend_url" {
+variable "firestore_database" {
   type    = string
-  default = "https://leadcall-backend-xxxxx-uc.a.run.app"
+  default = "(default)"
 }
 
+variable "secret_name" {
+  type    = string
+  default = "gemini-api-key"
+}
+
+variable "backend_service_account_id" {
+  type    = string
+  default = "leadcall-backend-sa"
+}

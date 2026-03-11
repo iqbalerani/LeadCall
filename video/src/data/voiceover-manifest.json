@@ -1,56 +1,56 @@
 {
-  "generatedAt": "2026-03-09T17:18:23.549Z",
+  "generatedAt": "2026-03-09T18:12:18.759Z",
   "languageCode": "en-US",
-  "voiceName": "en-US-Neural2-J (skipped)",
+  "voiceName": "Microsoft Zira Desktop",
   "scenes": {
     "cold-open": {
       "id": "cold-open",
-      "durationSeconds": 20,
-      "audioFile": null,
-      "transcript": "Every missed minute turns warm intent into a colder lead. LeadCall changes that by calling new prospects in sixty seconds and qualifying them with a live Gemini voice agent.",
-      "updatedAt": "2026-03-09T17:18:23.550Z"
+      "durationSeconds": 14.187120181405895,
+      "audioFile": "audio/voiceover/cold-open.wav",
+      "transcript": "Sales teams lose momentum in the gap between a form submit and the first response. LeadCall closes that gap by calling a new lead in sixty seconds and turning that first touch into a live Gemini conversation.",
+      "updatedAt": "2026-03-09T18:12:19.737Z"
     },
     "product-reveal": {
       "id": "product-reveal",
-      "durationSeconds": 20,
-      "audioFile": null,
-      "transcript": "LeadCall is a live agent for sales teams. A lead submits a form, the AI starts the call, the transcript streams live, and the team gets a scored opportunity in one place.",
-      "updatedAt": "2026-03-09T17:18:23.550Z"
+      "durationSeconds": 16.766621315192744,
+      "audioFile": "audio/voiceover/product-reveal.wav",
+      "transcript": "This is LeadCall, an AI voice agent built for the Gemini Live Agent Challenge. It combines a clean operator dashboard with a real-time workflow that speaks, listens, handles interruptions, and records every important detail.",
+      "updatedAt": "2026-03-09T18:12:20.285Z"
     },
     "outbound-hero": {
       "id": "outbound-hero",
-      "durationSeconds": 55,
-      "audioFile": null,
-      "transcript": "Here is the main flow. A new lead lands, the countdown starts, the outbound session goes live, and the AI begins qualifying the buyer with natural back and forth voice.",
-      "updatedAt": "2026-03-09T17:18:23.550Z"
+      "durationSeconds": 18.82639455782313,
+      "audioFile": "audio/voiceover/outbound-hero.wav",
+      "transcript": "Here is the core experience. A prospect submits the demo form, Cloud Tasks schedules the outreach, and the agent starts the call automatically. While the conversation is happening, the transcript streams live and the lead is being qualified in real time.",
+      "updatedAt": "2026-03-09T18:12:20.977Z"
     },
     "qualification-payoff": {
       "id": "qualification-payoff",
-      "durationSeconds": 30,
-      "audioFile": null,
-      "transcript": "After the call, LeadCall turns the conversation into signal. The team sees the score, the buying intent, the next action, and the live pipeline view updates instantly.",
-      "updatedAt": "2026-03-09T17:18:23.550Z"
+      "durationSeconds": 15.427120181405895,
+      "audioFile": "audio/voiceover/qualification-payoff.wav",
+      "transcript": "When the call ends, LeadCall turns raw conversation into clear sales signal. The team sees the lead score, the reasoning, the booking status, and the updated pipeline without listening back to the entire call.",
+      "updatedAt": "2026-03-09T18:12:21.604Z"
     },
     "inbound-perspective": {
       "id": "inbound-perspective",
-      "durationSeconds": 45,
-      "audioFile": null,
-      "transcript": "The second act flips the perspective. The AI answers the line, listens to the caller, captures the contact details, and fills the lead card while the conversation is still happening.",
-      "updatedAt": "2026-03-09T17:18:23.550Z"
+      "durationSeconds": 16.93655328798186,
+      "audioFile": "audio/voiceover/inbound-perspective.wav",
+      "transcript": "LeadCall also works from the other direction. For inbound conversations, the AI answers like a live front desk, captures contact details, understands the request, and fills the lead record while the caller is still speaking.",
+      "updatedAt": "2026-03-09T18:12:22.205Z"
     },
     "product-montage": {
       "id": "product-montage",
-      "durationSeconds": 25,
-      "audioFile": null,
-      "transcript": "Beyond the hero demo, the product gives a business owner a clean operating surface for reviewing leads, calls, transcripts, settings, and conversion trends.",
-      "updatedAt": "2026-03-09T17:18:23.550Z"
+      "durationSeconds": 12.562448979591837,
+      "audioFile": "audio/voiceover/product-montage.wav",
+      "transcript": "Around that live flow is the rest of the operating surface: dashboard analytics, call history, lead management, and settings for voice, brand, and qualification behavior.",
+      "updatedAt": "2026-03-09T18:12:22.727Z"
     },
     "architecture-close": {
       "id": "architecture-close",
-      "durationSeconds": 25,
-      "audioFile": null,
-      "transcript": "Under the hood, LeadCall runs on Google Cloud. The React frontend connects to a FastAPI backend on Cloud Run, Gemini Live handles the live conversation, and Firestore, Cloud Tasks, and Calendar complete the workflow.",
-      "updatedAt": "2026-03-09T17:18:23.550Z"
+      "durationSeconds": 21.431383219954647,
+      "audioFile": "audio/voiceover/architecture-close.wav",
+      "transcript": "Under the hood, the app runs on Google Cloud with a React frontend, a FastAPI backend on Cloud Run, Gemini Live for the conversation, and Firestore, Cloud Tasks, and Calendar completing the workflow. LeadCall turns a cold form fill into a fast, human-feeling sales conversation.",
+      "updatedAt": "2026-03-09T18:12:23.279Z"
     }
   }
 }

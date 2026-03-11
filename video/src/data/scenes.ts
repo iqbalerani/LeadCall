@@ -12,7 +12,7 @@ export const SCENES: SceneSpec[] = [
     caption:
       "LeadCall compresses first response time from hours to under one minute and turns the first touch into a live Gemini voice conversation.",
     narration:
-      "Every missed minute turns warm intent into a colder lead. LeadCall changes that by calling new prospects in sixty seconds and qualifying them with a live Gemini voice agent.",
+      "Sales teams lose momentum in the gap between a form submit and the first response. LeadCall closes that gap by calling a new lead in sixty seconds and turning that first touch into a live Gemini conversation.",
     fallbackDurationInFrames: 360,
     accent: "#38bdf8",
     tone: "problem",
@@ -30,7 +30,7 @@ export const SCENES: SceneSpec[] = [
     caption:
       "The app pairs a polished operator dashboard with a real-time voice agent that speaks, listens, handles interruptions, and scores every conversation.",
     narration:
-      "LeadCall is a live agent for sales teams. A lead submits a form, the AI starts the call, the transcript streams live, and the team gets a scored opportunity in one place.",
+      "This is LeadCall, an AI voice agent built for the Gemini Live Agent Challenge. It combines a clean operator dashboard with a real-time workflow that speaks, listens, handles interruptions, and records every important detail.",
     fallbackDurationInFrames: 420,
     accent: "#60a5fa",
     tone: "product",
@@ -51,7 +51,7 @@ export const SCENES: SceneSpec[] = [
     caption:
       "This section is the hero sequence: form submit, countdown, call banner, transcript turns, and a live qualification conversation.",
     narration:
-      "Here is the main flow. A new lead lands, the countdown starts, the outbound session goes live, and the AI begins qualifying the buyer with natural back and forth voice.",
+      "Here is the core experience. A prospect submits the demo form, Cloud Tasks schedules the outreach, and the agent starts the call automatically. While the conversation is happening, the transcript streams live and the lead is being qualified in real time.",
     fallbackDurationInFrames: 1050,
     accent: "#22d3ee",
     tone: "live",
@@ -73,7 +73,7 @@ export const SCENES: SceneSpec[] = [
     caption:
       "The UI turns the conversation into a decision-ready record instead of leaving the sales team with a raw call log.",
     narration:
-      "After the call, LeadCall turns the conversation into signal. The team sees the score, the buying intent, the next action, and the live pipeline view updates instantly.",
+      "When the call ends, LeadCall turns raw conversation into clear sales signal. The team sees the lead score, the reasoning, the booking status, and the updated pipeline without listening back to the entire call.",
     fallbackDurationInFrames: 540,
     accent: "#34d399",
     tone: "analysis",
@@ -95,7 +95,7 @@ export const SCENES: SceneSpec[] = [
     caption:
       "This makes the experience feel like a real AI front desk, not just a turn-based dashboard demo.",
     narration:
-      "The second act flips the perspective. The AI answers the line, listens to the caller, captures the contact details, and fills the lead card while the conversation is still happening.",
+      "LeadCall also works from the other direction. For inbound conversations, the AI answers like a live front desk, captures contact details, understands the request, and fills the lead record while the caller is still speaking.",
     fallbackDurationInFrames: 870,
     accent: "#818cf8",
     tone: "inbound",
@@ -118,7 +118,7 @@ export const SCENES: SceneSpec[] = [
     caption:
       "This sequence shows breadth fast, without losing the main live-agent narrative.",
     narration:
-      "Beyond the hero demo, the product gives a business owner a clean operating surface for reviewing leads, calls, transcripts, settings, and conversion trends.",
+      "Around that live flow is the rest of the operating surface: dashboard analytics, call history, lead management, and settings for voice, brand, and qualification behavior.",
     fallbackDurationInFrames: 450,
     accent: "#f59e0b",
     tone: "montage",
@@ -139,7 +139,7 @@ export const SCENES: SceneSpec[] = [
     caption:
       "The close ties the live demo back to the stack judges care about and ends on a clear submission-ready message.",
     narration:
-      "Under the hood, LeadCall runs on Google Cloud. The React frontend connects to a FastAPI backend on Cloud Run, Gemini Live handles the live conversation, and Firestore, Cloud Tasks, and Calendar complete the workflow.",
+      "Under the hood, the app runs on Google Cloud with a React frontend, a FastAPI backend on Cloud Run, Gemini Live for the conversation, and Firestore, Cloud Tasks, and Calendar completing the workflow. LeadCall turns a cold form fill into a fast, human-feeling sales conversation.",
     fallbackDurationInFrames: 510,
     accent: "#f472b6",
     tone: "architecture",
@@ -166,7 +166,7 @@ export const getSceneDurationInFrames = (
     return scene.fallbackDurationInFrames;
   }
 
-  return Math.max(scene.fallbackDurationInFrames, Math.round(entry.durationSeconds * FPS) + FPS * 2);
+  return Math.max(FPS * 6, Math.round(entry.durationSeconds * FPS) + Math.round(FPS * 0.75));
 };
 
 export const getTotalDurationInFrames = (

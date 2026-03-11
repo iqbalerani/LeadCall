@@ -13,7 +13,7 @@ provider "google" {
 }
 
 resource "google_secret_manager_secret" "gemini_key" {
-  secret_id = "gemini-api-key"
+  secret_id = var.secret_name
   replication {
     auto {}
   }
@@ -30,61 +30,31 @@ resource "google_cloud_tasks_queue" "call_queue" {
 
 resource "google_firestore_database" "database" {
   project     = var.project_id
-  name        = "(default)"
+  name        = var.firestore_database
   location_id = var.region
   type        = "FIRESTORE_NATIVE"
 }
 
-resource "google_cloud_run_v2_service" "backend" {
-  name     = "leadcall-backend"
-  location = var.region
-
-  template {
-    containers {
-      image = "gcr.io/${var.project_id}/leadcall-backend:latest"
-
-      env {
-        name  = "GOOGLE_CLOUD_PROJECT"
-        value = var.project_id
-      }
-
-      env {
-        name  = "GOOGLE_CLOUD_REGION"
-        value = var.region
-      }
-
-      env {
-        name  = "CLOUD_TASKS_QUEUE"
-        value = var.queue_name
-      }
-
-      env {
-        name  = "CLOUD_TASKS_LOCATION"
-        value = var.region
-      }
-
-      env {
-        name  = "BACKEND_URL"
-        value = var.backend_url
-      }
-
-      env {
-        name = "GEMINI_API_KEY"
-        value_source {
-          secret_key_ref {
-            secret  = google_secret_manager_secret.gemini_key.secret_id
-            version = "latest"
-          }
-        }
-      }
-    }
-  }
+resource "google_service_account" "backend_runtime" {
+  account_id   = var.backend_service_account_id
+  display_name = "LeadCall backend runtime"
 }
 
-resource "google_cloud_run_service_iam_member" "public" {
-  service  = google_cloud_run_v2_service.backend.name
-  location = var.region
-  role     = "roles/run.invoker"
-  member   = "allUsers"
+resource "google_project_iam_member" "backend_firestore_user" {
+  project = var.project_id
+  role    = "roles/datastore.user"
+  member  = "serviceAccount:${google_service_account.backend_runtime.email}"
 }
 
+resource "google_project_iam_member" "backend_cloudtasks_enqueuer" {
+  project = var.project_id
+  role    = "roles/cloudtasks.enqueuer"
+  member  = "serviceAccount:${google_service_account.backend_runtime.email}"
+}
+
+resource "google_secret_manager_secret_iam_member" "backend_secret_accessor" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.gemini_key.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.backend_runtime.email}"
+}

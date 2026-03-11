@@ -1,3 +1,20 @@
+substitutions:
+  _REGION: "us-central1"
+  _SERVICE_NAME: "leadcall-backend"
+  _QUEUE_NAME: "leadcall-queue"
+  _FIRESTORE_DATABASE: "(default)"
+  _GEMINI_LIVE_MODEL: "gemini-2.5-flash-native-audio-preview-12-2025"
+  _GEMINI_PRO_MODEL: "gemini-2.5-flash"
+  _GOOGLE_CALENDAR_ID: "primary"
+  _SECRET_KEY: "replace-me-with-a-long-secret"
+  _DEMO_API_KEY: "leadcall-demo-2026"
+  _BACKEND_URL: "https://placeholder.invalid"
+  _SECRET_NAME: "gemini-api-key"
+  _BACKEND_SERVICE_ACCOUNT: "leadcall-backend-sa@$PROJECT_ID.iam.gserviceaccount.com"
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
 steps:
   - name: "gcr.io/cloud-builders/docker"
     args: ["build", "-t", "gcr.io/$PROJECT_ID/leadcall-backend:latest", "./backend"]
@@ -10,10 +27,11 @@ steps:
     args:
       - "run"
       - "deploy"
-      - "leadcall-backend"
+      - "${_SERVICE_NAME}"
       - "--image=gcr.io/$PROJECT_ID/leadcall-backend:latest"
-      - "--region=us-central1"
+      - "--region=${_REGION}"
       - "--allow-unauthenticated"
       - "--port=8080"
-      - "--set-env-vars=GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_REGION=us-central1,CLOUD_TASKS_QUEUE=leadcall-queue,CLOUD_TASKS_LOCATION=us-central1"
-      - "--set-secrets=GEMINI_API_KEY=gemini-api-key:latest"
+      - "--service-account=${_BACKEND_SERVICE_ACCOUNT}"
+      - "--set-env-vars=^@@^GOOGLE_CLOUD_PROJECT=$PROJECT_ID@@GOOGLE_CLOUD_REGION=${_REGION}@@APP_ENV=production@@FIRESTORE_DATABASE=${_FIRESTORE_DATABASE}@@CLOUD_TASKS_QUEUE=${_QUEUE_NAME}@@CLOUD_TASKS_LOCATION=${_REGION}@@GEMINI_LIVE_MODEL=${_GEMINI_LIVE_MODEL}@@GEMINI_PRO_MODEL=${_GEMINI_PRO_MODEL}@@GOOGLE_CALENDAR_ID=${_GOOGLE_CALENDAR_ID}@@SECRET_KEY=${_SECRET_KEY}@@DEMO_API_KEY=${_DEMO_API_KEY}@@MOCK_GEMINI_LIVE=false@@MOCK_TASKS=false@@BACKEND_URL=${_BACKEND_URL}"
+      - "--set-secrets=GEMINI_API_KEY=${_SECRET_NAME}:latest"

@@ -15,6 +15,7 @@ venv/
 *.log
 service-account.json
 frontend/.env
+frontend/.env.production.local
 backend/.env
 video/node_modules/
 video/out/
